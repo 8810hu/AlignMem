@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>译忆 AlignMem · 双语对齐与记忆库工坊</title>
+<meta name="description" content="把一次性的双语对照文本，变成可导入 CAT 工具的记忆库（TMX）与术语库（TBX）。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230f766e'/%3E%3Ctext x='16' y='22' font-size='18' text-anchor='middle' fill='white' font-family='serif'%3E%E8%AF%91%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">译</div>
+    <div class="brand-text">
+      <div class="brand-name">译忆 <span>AlignMem</span></div>
+      <div class="brand-sub">双语对齐 · 记忆库 · 术语库</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="mini-stat">语段 <b id="chipPairs">0</b></span>
+    <span class="mini-stat">记忆库 <b id="chipTM">0</b></span>
+    <span class="mini-stat">术语 <b id="chipTerms">0</b></span>
+    <button class="btn ghost" id="btnDemo">载入示例</button>
+    <button class="btn ghost danger" id="btnClear">清空项目</button>
+  </div>
+</header>
+
+<nav class="tabbar" id="tabbar">
+  <button class="tab active" data-view="align"><span class="num">01</span>对齐台</button>
+  <button class="tab" data-view="tm"><span class="num">02</span>记忆库</button>
+  <button class="tab" data-view="terms"><span class="num">03</span>术语库</button>
+  <button class="tab" data-view="assets"><span class="num">04</span>资产与导出</button>
+  <button class="tab" data-view="about"><span class="num">05</span>关于</button>
+</nav>
+
+<main class="wrap">
+
+  <!-- ============ 01 对齐台 ============ -->
+  <section class="view active" id="view-align">
+    <div class="page-head">
+      <h2>把两堆单语文本配成段对</h2>
+      <p>左贴原文、右贴译文，工具按字符长度比例自动配对；配错的可以手动合并、删除或改写。配上即入记忆库。</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card pad">
+        <div class="card-head"><h3>① 原文 <span class="tag">源语言 EN</span></h3><span class="meta" id="srcMeta">0 段</span></div>
+        <textarea id="inSrc" class="ta big" spellcheck="false" placeholder="每行一段原文，例如：The robotic arm is calibrated before it is installed on the production line."></textarea>
+      </div>
+      <div class="card pad">
+        <div class="card-head"><h3>② 译文 <span class="tag">目标语言 ZH</span></h3><span class="meta" id="tgtMeta">0 段</span></div>
+        <textarea id="inTgt" class="ta big" spellcheck="false" placeholder="每行一段译文，行数不必与原文一致，对齐引擎会自动配对。"></textarea>
+      </div>
+    </div>
+
+    <div class="card toolbar">
+      <label class="field">分段方式
+        <select id="segMode">
+          <option value="line">按行分段</option>
+          <option value="blank">按空行分段（段内可换行）</option>
+        </select>
+      </label>
+      <label class="field">对齐方式
+        <select id="alignMode">
+          <option value="auto">长度比例动态对齐</option>
+          <option value="line">强制按行 1 : 1</option>
+        </select>
+      </label>
+      <button class="btn primary" id="btnAlign">开始对齐</button>
+      <span class="hint" id="alignNote">尚未对齐。点击「载入示例」可一键体验完整流程。</span>
+    </div>
+
+    <div class="list-head">
+      <h3>配对结果 <span class="meta" id="pairSummary">0 组</span></h3>
+      <button class="btn tiny" id="btnConfirmAll">全部标为已确认</button>
+    </div>
+    <div id="pairList" class="pair-list"></div>
+  </section>
+
+  <!-- ============ 02 记忆库 ============ -->
+  <section class="view" id="view-tm">
+    <div class="page-head">
+      <h2>查一下：库里有没有现成译文</h2>
+      <p>粘贴新句段，工具按字符三元组相似度在记忆库里找最接近的历史译文，标出匹配区间与逐词差异。</p>
+    </div>
+
+    <div class="grid-2-wide">
+      <div class="card pad">
+        <div class="card-head"><h3>待查原文</h3><span class="meta">EN → ZH</span></div>
+        <textarea id="tmQuery" class="ta mid" spellcheck="false" placeholder="粘贴一句新原文，边打边查，例如：The digital twin is updated with real-time data from the sensor network."></textarea>
+        <div class="row-actions">
+          <button class="btn primary" id="btnSearch">检索记忆库</button>
+          <span class="hint" id="tmNote">输入 8 个字符以上自动检索。</span>
+        </div>
+        <div id="tmResults" class="tm-results"></div>
+      </div>
+
+      <aside class="card pad side">
+        <h3>库状态</h3>
+        <dl class="kv">
+          <dt>记忆库条目</dt><dd id="tmCount">0</dd>
+          <dt>语言对</dt><dd id="tmLangs">en → zh</dd>
+          <dt>已确认语段</dt><dd id="tmConfirmed">0</dd>
+          <dt>平均对齐置信</dt><dd id="tmConf">—</dd>
+        </dl>
+        <p class="side-note">相似度取字符三元组 Dice 系数与词集合 Dice 的较大者，再按长度差收缩；匹配区间沿用 Trados 的 100 / 95–99 / 85–94 / 75–84 分档。</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ 03 术语库 ============ -->
+  <section class="view" id="view-terms">
+    <div class="page-head">
+      <h2>从对齐语段里长出术语表</h2>
+      <p>候选按「出现频次 + 中英共现」排序，采纳即入术语库，并可导出 TBX-Basic。对已入术语库的术语，工具会回头检查语段里有没有跑偏的译法。</p>
+    </div>
+
+    <div class="card toolbar">
+      <button class="btn primary" id="btnExtract">抽取术语候选</button>
+      <span class="sep"></span>
+      <input class="inp" id="inTermSrc" placeholder="源术语，如 digital twin">
+      <input class="inp" id="inTermTgt" placeholder="标准译法，如 数字孪生">
+      <button class="btn" id="btnAddTerm">手工添加</button>
+      <span class="hint" id="termNote">候选只在「≥2 组语段同时出现」时产生，宁缺毋滥。</span>
+    </div>
+
+    <div class="grid-2-term">
+      <div class="card pad">
+        <div class="card-head"><h3>术语候选</h3><span class="meta" id="candCount">0 条</span></div>
+        <div id="candList" class="cand-list"></div>
+      </div>
+      <div class="card pad">
+        <div class="card-head"><h3>已入术语库</h3><span class="meta" id="termCount">0 条</span></div>
+        <div id="termList" class="term-list"></div>
+      </div>
+    </div>
+
+    <div class="card pad">
+      <div class="card-head"><h3>术语译法校验</h3><span class="meta" id="issueCount">0 条提示</span></div>
+      <p class="hint">仅提示「原文含该术语、译文未见规定译法」的位置，是否成立由译者判断。</p>
+      <div id="termIssues" class="issue-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ 04 资产与导出 ============ -->
+  <section class="view" id="view-assets">
+    <div class="page-head">
+      <h2>这次翻译，能省多少字</h2>
+      <p>用记忆库回测一批待译句段：按匹配区间折扣估算可节省的译文字数，再把资产导成 CAT 工具认的格式。</p>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi"><span class="kpi-label">对齐语段</span><b id="kpiPairs">0</b><span class="kpi-sub">已确认 0</span></div>
+      <div class="kpi"><span class="kpi-label">源文字符</span><b id="kpiSrcChars">0</b><span class="kpi-sub">去空格</span></div>
+      <div class="kpi"><span class="kpi-label">记忆库条目</span><b id="kpiTM">0</b><span class="kpi-sub">可导出 TMX</span></div>
+      <div class="kpi"><span class="kpi-label">术语条目</span><b id="kpiTerms">0</b><span class="kpi-sub">可导出 TBX</span></div>
+      <div class="kpi highlight"><span class="kpi-label">估算复用率</span><b id="kpiRate">—</b><span class="kpi-sub" id="kpiSaved">尚未测算</span></div>
+    </div>
+
+    <div class="grid-2-wide">
+      <div class="card pad">
+        <div class="card-head"><h3>待译句段（用于回测）</h3><span class="meta" id="pendingMeta">0 段</span></div>
+        <textarea id="inPending" class="ta mid" spellcheck="false" placeholder="每行一句待译原文，工具逐句在记忆库里找最佳匹配，按区间估算节省。"></textarea>
+        <div class="row-actions"><button class="btn primary" id="btnCalc">测算复用收益</button><span class="hint" id="calcNote">折扣模型：100% × 0.9、95–99% × 0.6、85–94% × 0.4、75–84% × 0.2、<75% × 0.05。</span></div>
+        <div id="savingsBox" class="savings"></div>
+      </div>
+
+      <aside class="card pad side">
+        <h3>导出资产</h3>
+        <div class="export-list">
+          <button class="export" id="btnTmx"><b>TMX 记忆库</b><span>对齐语段 → Trados / memoQ 记忆库</span></button>
+          <button class="export" id="btnTbx"><b>TBX 术语库</b><span>术语条目 → TBX-Basic 术语库</span></button>
+          <button class="export" id="btnCsv"><b>对齐表 CSV</b><span>含长度比、匹配区间、质量提示</span></button>
+          <button class="export" id="btnTermsCsv"><b>术语表 CSV</b><span>源术语 / 标准译法 / 共现</span></button>
+          <button class="export" id="btnJson"><b>项目 JSON</b><span>整站状态备份，可再次导入</span></button>
+        </div>
+        <hr class="hr">
+        <h3>导入合并</h3>
+        <p class="side-note">把别人或旧项目的 TMX 拖进来，直接并入当前记忆库（按原文去重）。</p>
+        <label class="file-drop" id="dropZone">
+          <input type="file" id="fileImport" accept=".tmx,.json,application/xml,application/json" hidden>
+          <span>点击选择或拖入 .tmx / .json 文件</span>
+        </label>
+        <p class="hint" id="importNote"></p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ 05 关于 ============ -->
+  <section class="view" id="view-about">
+    <div class="page-head">
+      <h2>为什么做这个工具</h2>
+      <p>译完一篇稿子，最亏的不是稿费低，而是这批对照文本用完就散掉了：下次遇到同类文本，还得从零再译一遍。</p>
+    </div>
+
+    <div class="about-grid">
+      <div class="card pad">
+        <h3>问题：翻译的资产没有被沉淀</h3>
+        <p>翻译记忆库与术语库是 CAT 的两块地基，但建库这一步对个人译者门槛很高：Trados 的 WinAlign、memoQ 的对齐功能都依附于商业软件，导入导出流程繁琐；网上现成的对齐脚本又多要求命令行环境。结果是——课堂上的对照作业、实习里译过的段落，都停留在 Word 里，无法复用。</p>
+      </div>
+      <div class="card pad">
+        <h3>思路：三段流水线，一步不落</h3>
+        <p>译忆把建库拆成三步：<b>配</b>（长度比例动态对齐，行数不齐也能配）→ <b>查</b>（相似度分档检索，看得到差异在哪）→ <b>用</b>（导出 TMX/TBX，直接喂给 CAT 工具）。中间不加任何需要安装的依赖，打开网页即可，文本不上传、不进服务器。</p>
+      </div>
+      <div class="card pad">
+        <h3>为什么不是"再做一个质检工具"</h3>
+        <p>译后质检（术语、数字、标点的一致性问题）已经有 Xbench、QA Distiller 等成熟方案，课程里同学也多有实践。译忆选择补另一块更靠前的缺口：在翻译<b>开始之前</b>把资产准备好，让「译过的东西」变成「下次能用的东西」。术语校验在本工具里只是副产物，用来保护刚建好的库不被自己的译文破坏。</p>
+      </div>
+      <div class="card pad">
+        <h3>边界与局限</h3>
+        <p>① 对齐基于字符长度比例，对诗歌、字幕、极端省略的文本效果有限；② 相似度是字面相似，不做语义判断，改写幅度大的旧译文可能被低估；③ 候选术语靠频次与共现，长尾术语需手工补；④ 收益测算是行业折扣模型的粗估，不等于报价。以上边界在界面上都做了说明，不把估算包装成结论。</p>
+      </div>
+      <div class="card pad">
+        <h3>数据与隐私</h3>
+        <p>全部计算在浏览器本地完成，没有后端、没有埋点、不发起任何网络请求。项目状态存在浏览器 localStorage 中，可随时一键清空；导出的文件由用户自己保管。</p>
+      </div>
+      <div class="card pad">
+        <h3>技术选型</h3>
+        <p>原生 HTML/CSS/JavaScript，无框架、无构建、无第三方库，6 个脚本按「数据 → 算法 → 交换 → 界面」分层加载。单页五视图，路由为纯前端切换，因此可直接托管在 GitHub Pages 的静态空间。</p>
+      </div>
+    </div>
+    <p class="footer-note">译忆 AlignMem v1.0 · 计算机辅助翻译课程项目 · 2026 年 12 月</p>
+  </section>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/data.js"></script>
+<script src="js/align.js"></script>
+<script src="js/tm.js"></script>
+<script src="js/terms.js"></script>
+<script src="js/exporters.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>译忆 AlignMem · 自测页</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #14161a; margin: 0; padding: 28px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  p.sub { color: #6b7280; font-size: 13px; margin: 0 0 18px; }
+  .card { background: #fff; border: 1px solid #e6e8ec; border-radius: 12px; overflow: hidden; }
+  .head { display: flex; gap: 10px; align-items: center; padding: 13px 16px; border-bottom: 1px solid #eef0f3; font-size: 13px; }
+  .badge { font-family: ui-monospace, monospace; border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+  .ok { background: #e7f4f1; color: #0f766e; }
+  .fail { background: #fdeaea; color: #b91c1c; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  td { padding: 8px 16px; border-bottom: 1px solid #f2f4f6; vertical-align: top; }
+  td.n { color: #9aa1ab; font-family: ui-monospace, monospace; width: 34px; }
+  td.s { width: 46px; font-family: ui-monospace, monospace; }
+  td.d { color: #6b7280; }
+  tr:last-child td { border-bottom: 0; }
+  .pass { color: #0f766e; } .ng { color: #b91c1c; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>译忆 AlignMem · 自测页</h1>
+  <p class="sub">本页对 align.js / tm.js / terms.js 的核心函数做断言检查，用于发布前回归。打开即可运行，无需服务器。</p>
+  <div class="card">
+    <div class="head"><span class="badge ok" id="summary">运行中…</span><span id="detail"></span></div>
+    <table><tbody id="rows"></tbody></table>
+  </div>
+</div>
+
+<script src="../js/data.js"></script>
+<script src="../js/align.js"></script>
+<script src="../js/tm.js"></script>
+<script src="../js/terms.js"></script>
+<script>
+(function () {
+  var D = window.AM_DATA, A = window.AM_ALIGN, T = window.AM_TM, TE = window.AM_TERMS;
+  var pairs = D.demo.src.map(function (s, i) { return { id: 'p' + (i + 1), src: s, tgt: D.demo.tgt[i] }; });
+  var r = A.estimateRatio(D.demo.src, D.demo.tgt);
+  var cases = [];
+
+  function ok(name, cond, detail) { cases.push({ name: name, pass: !!cond, detail: detail || '' }); }
+
+  // 1 分段
+  ok('按行分段：10 行文本切出 10 段', A.splitSegments(D.demo.src.join('\n'), 'line').length === 10, 'splitSegments(line)');
+  ok('按空行分段：段内换行被合并', A.splitSegments('a b\nc d\n\ne f', 'blank').length === 2, 'splitSegments(blank)');
+
+  // 2 长度比与置信
+  ok('长度比基准落在 0.25–0.45（英译中）', r > 0.25 && r < 0.45, 'r = ' + r.toFixed(3));
+  ok('完全对应的段对置信度 ≥ 0.9', A.confidence(pairs[0].src, pairs[0].tgt, r) >= 0.9, '置信 ' + A.confidence(pairs[0].src, pairs[0].tgt, r));
+  ok('空译文置信度为 0', A.confidence('some text', '', r) === 0, 'confidence("",) = 0');
+  ok('漏译判定：空译文返回"疑似漏译"', A.flagOf('a b', '', r) === '疑似漏译', 'flagOf');
+
+  // 3 对齐
+  var al = A.run(['Intro about the plant.'].concat(D.demo.src.slice(0, 3)).join('\n'), D.demo.tgt.slice(0, 3).join('\n'), { segMode: 'line', alignMode: 'auto' });
+  ok('行数不齐时多出的原文被单独标记', al.pairs.length >= 4 && al.pairs[0].flag === '疑似漏译', '块数 ' + al.pairs.length);
+  ok('动态对齐后 1:1 段对比例不受"未译"影响', al.pairs[1].ratio > 0.25 && al.pairs[1].ratio < 0.42, 'ratio ' + al.pairs[1].ratio);
+  var l1 = A.run(D.demo.src.join('\n'), D.demo.tgt.join('\n'), { segMode: 'line', alignMode: 'line' });
+  ok('强制 1:1 时块数等于原文段数', l1.pairs.length === 10, '块数 ' + l1.pairs.length);
+
+  // 4 相似度与区间
+  ok('同一句相似度为 1', T.similarity(D.demo.src[0], D.demo.src[0]) === 1, 'similarity');
+  ok('完全不同语言句子相似度 < 0.5', T.similarity('digital twin', '传感器网络') < 0.5, 'similarity 跨语言');
+  ok('区间换算：1.0 → 100%', T.bandOf(1).label === '100%' && T.bandOf(1).discount === 0.9, 'bandOf(1)');
+  ok('区间换算：0.9 → 85–94%', T.bandOf(0.9).label === '85–94%', 'bandOf(0.9)');
+  ok('区间换算：0.6 → < 75%', T.bandOf(0.6).label === '< 75%', 'bandOf(0.6)');
+
+  // 5 检索
+  var hits = T.search('The digital twin is updated with real-time data from the sensor network.', pairs.map(function (p) { return { id: p.id, src: p.src, tgt: p.tgt }; }), { limit: 3 });
+  ok('检索命中原句，且排名第一', hits.length > 0 && hits[0].score > 0.99, '最高 ' + (hits[0] ? hits[0].score : '无'));
+  ok('excludeId 可排除自身', T.search(D.demo.src[0], pairs, { limit: 3, excludeId: 'p1', min: 0.98 }).length === 0, 'excludeId');
+  var diff = T.tokenDiff('a b c d', 'a x c d');
+  ok('逐词差异能识别替换', diff.filter(function (o) { return o.type !== 'same'; }).length === 2, 'diff 项 ' + diff.length);
+
+  // 6 收益测算
+  var sv = T.savings(D.demo.pending, pairs);
+  ok('收益测算覆盖全部待译句段', sv.bands.reduce(function (a, b) { return a + b.count; }, 0) === 5, '句数统计');
+  ok('可节省字符数不超过总字符数', sv.saved <= sv.total && sv.saved > 0, sv.saved + '/' + sv.total);
+
+  // 7 术语
+  var cands = TE.extract(pairs, { minFreq: 2 });
+  ok('术语候选非空且含 digital twin → 数字孪生',
+    cands.some(function (c) { return c.source === 'digital twin' && c.target === '数字孪生'; }), cands.length + ' 条候选');
+  ok('候选按"至少 2 组语段共现"过滤', cands.every(function (c) { return c.cooc >= 2; }), '共现阈值');
+  ok('术语校验能发现译法跑偏',
+    TE.validate([{ source: 'maintenance', target: '维护' }], pairs).length === 1, '维护 vs 保养');
+  ok('术语校验不误报一致的段对',
+    TE.validate([{ source: 'digital twin', target: '数字孪生' }], pairs).length === 0, '数字孪生');
+
+  // 渲染
+  var pass = cases.filter(function (c) { return c.pass; }).length;
+  document.getElementById('rows').innerHTML = cases.map(function (c, i) {
+    return '<tr><td class="n">' + (i + 1) + '</td>' +
+      '<td class="s ' + (c.pass ? 'pass' : 'ng') + '">' + (c.pass ? 'PASS' : 'FAIL') + '</td>' +
+      '<td>' + c.name + '</td><td class="d">' + c.detail + '</td></tr>';
+  }).join('');
+  var badge = document.getElementById('summary');
+  badge.textContent = pass + ' / ' + cases.length + ' 通过';
+  badge.className = 'badge ' + (pass === cases.length ? 'ok' : 'fail');
+  document.getElementById('detail').textContent = pass === cases.length ? '全部断言通过，可以发布。' : '存在失败断言，检查算法层。';
+})();
+</script>
+</body>
+</html>
